@@ -12,8 +12,8 @@ android {
         applicationId = "com.adambosch.stocksim"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
     // The usual public debug password. Sharing the key lets a build from any computer update the installed app.
     signingConfigs {

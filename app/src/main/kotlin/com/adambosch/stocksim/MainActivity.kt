@@ -131,7 +131,10 @@ fun App(theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit, viewModel: SimViewMo
             composable(Tab.MARKET.route) { MarketScreen(state, padding, viewModel::search, viewModel::loadQuotes, open) }
             composable(Tab.ACTIVITY.route) { ActivityScreen(state.account, padding) }
             composable(Tab.SETTINGS.route) {
-                SettingsScreen(viewModel.isSample, theme, onTheme, padding, viewModel::connect, viewModel::disconnect) { viewModel.reset() }
+                SettingsScreen(
+                    state, viewModel.isSample, theme, onTheme, padding,
+                    viewModel::connect, viewModel::sync, viewModel::disconnect,
+                ) { viewModel.reset() }
             }
             composable("stock/{symbol}") {
                 StockScreen(

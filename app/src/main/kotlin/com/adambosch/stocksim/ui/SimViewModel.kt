@@ -7,12 +7,14 @@ import com.adambosch.stocksim.SimApp
 import com.adambosch.stocksim.data.AlpacaKeys
 import com.adambosch.stocksim.data.AlpacaPriceSource
 import com.adambosch.stocksim.data.Asset
+import com.adambosch.stocksim.data.BENCHMARK
 import com.adambosch.stocksim.data.Bar
 import com.adambosch.stocksim.data.ChartRange
 import com.adambosch.stocksim.data.INDEX_FUNDS
 import com.adambosch.stocksim.data.OrderOutcome
 import com.adambosch.stocksim.data.POPULAR_STOCKS
 import com.adambosch.stocksim.data.PriceSourceException
+import com.adambosch.stocksim.data.Quote
 import com.adambosch.stocksim.data.SimState
 import com.adambosch.stocksim.data.Simulator
 import com.adambosch.stocksim.engine.Amount
@@ -79,22 +81,26 @@ class SimViewModel(app: Application) : AndroidViewModel(app) {
         return Asset(symbol, familiar?.name ?: listed?.name ?: symbol, listed?.shortable ?: true)
     }
 
-    /** Checks the keys with one real request before saving them. Returns an error message, or null when they work. */
-    suspend fun connect(id: String, secret: String): String? {
+    /** Fetches a real price with the keys and saves them only if that works. Returns the price as proof. */
+    suspend fun connect(id: String, secret: String): Result<Quote> {
         val keys = AlpacaKeys(id.trim(), secret.trim())
-        if (keys.id.isEmpty() || keys.secret.isEmpty()) return "Enter both the key and the secret."
-        if ((keys.id + keys.secret).any { it <= ' ' || it > '~' }) return "The key or secret contains a character that is not allowed."
+        if (keys.id.isEmpty() || keys.secret.isEmpty()) return failure("Enter both the key and the secret.")
+        if ((keys.id + keys.secret).any { it <= ' ' || it > '~' }) {
+            return failure("The key or secret contains a character that is not allowed.")
+        }
         return try {
             val source = AlpacaPriceSource(keys)
             source.clock()
-            source.quotes(listOf("SPY"))
+            val quote = source.quotes(listOf(BENCHMARK))[BENCHMARK] ?: return failure("Alpaca answered, but sent no price. Try again soon.")
             sim.useKeys(keys)
-            simulator.sync()
-            null
+            viewModelScope.launch { simulator.sync() }
+            Result.success(quote)
         } catch (e: PriceSourceException) {
-            e.message
+            Result.failure(e)
         }
     }
+
+    private fun failure(message: String) = Result.failure<Quote>(PriceSourceException(message))
 
     fun disconnect() {
         sim.useKeys(null)

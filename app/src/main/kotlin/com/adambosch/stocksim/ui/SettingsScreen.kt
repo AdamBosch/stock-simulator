@@ -27,24 +27,26 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.adambosch.stocksim.data.BENCHMARK
+import com.adambosch.stocksim.data.Quote
+import com.adambosch.stocksim.data.SimState
 import com.adambosch.stocksim.data.ThemeChoice
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 @Composable
 fun SettingsScreen(
-    isSample: Boolean, theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit, padding: PaddingValues,
-    connect: suspend (String, String) -> String?, onDisconnect: () -> Unit, onReset: () -> Unit,
+    state: SimState, isSample: Boolean, theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit, padding: PaddingValues,
+    connect: suspend (String, String) -> Result<Quote>, check: suspend () -> Boolean, onDisconnect: () -> Unit, onReset: () -> Unit,
 ) {
     var confirmReset by remember { mutableStateOf(false) }
+    // Kept here because the form disappears as soon as the keys are accepted.
+    var proof by remember { mutableStateOf<Quote?>(null) }
     Column(
         Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (isSample) ConnectForm(connect) else Panel {
-            Text("Real prices are on", fontWeight = FontWeight.SemiBold)
-            Text("Prices come from Alpaca. The free plan uses trades from one exchange, so they can differ slightly from other apps.", Modifier.padding(vertical = 8.dp))
-            OutlinedButton(onDisconnect) { Text("Remove keys") }
-        }
+        if (isSample) ConnectForm(connect) { proof = it } else ConnectionStatus(state, check, onDisconnect)
         Panel {
             Text("Theme", fontWeight = FontWeight.SemiBold)
             FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -61,6 +63,19 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    proof?.let {
+        AlertDialog(
+            onDismissRequest = { proof = null },
+            title = { Text("Your API keys work") },
+            text = {
+                Text(
+                    "Alpaca just sent a real price: ${it.symbol}, the S&P 500 fund, at ${dollars(it.price)} " +
+                        "(last traded ${age(it.time, Instant.now())}). Your real-price account is ready.",
+                )
+            },
+            confirmButton = { TextButton({ proof = null }) { Text("Done") } },
+        )
+    }
     if (confirmReset) AlertDialog(
         onDismissRequest = { confirmReset = false },
         title = { Text("Reset account?") },
@@ -71,7 +86,46 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun ConnectForm(connect: suspend (String, String) -> String?) {
+private fun ConnectionStatus(state: SimState, check: suspend () -> Boolean, onDisconnect: () -> Unit) = Panel {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    val quote = state.quotes[BENCHMARK]
+    val checked = state.updatedAt
+
+    Text("Real prices from Alpaca", fontWeight = FontWeight.SemiBold)
+    Column(Modifier.padding(vertical = 8.dp)) {
+        when {
+            state.error != null -> {
+                Text("Not working right now", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                Text(state.error)
+            }
+            checked == null -> Text("Checking the connection")
+            else -> Text("Connected and working", color = LocalMarketColors.current.gain, fontWeight = FontWeight.Medium)
+        }
+        if (checked != null) LabelValue("Last successful check", momentText(checked))
+        if (quote != null) LabelValue("${quote.symbol} price", dollars(quote.price))
+    }
+    Text(
+        "The free plan uses trades from one exchange, so prices can differ slightly from other apps.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            {
+                checking = true
+                scope.launch {
+                    check()
+                    checking = false
+                }
+            },
+            enabled = !checking,
+        ) { Text(if (checking) "Checking" else "Check now") }
+        OutlinedButton(onDisconnect) { Text("Remove keys") }
+    }
+}
+
+@Composable
+private fun ConnectForm(connect: suspend (String, String) -> Result<Quote>, onConnected: (Quote) -> Unit) {
     var id by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -97,7 +151,8 @@ private fun ConnectForm(connect: suspend (String, String) -> String?) {
             {
                 checking = true
                 scope.launch {
-                    error = connect(id, secret)
+                    error = null
+                    connect(id, secret).onSuccess(onConnected).onFailure { error = "Not connected. ${it.message}" }
                     checking = false
                 }
             },

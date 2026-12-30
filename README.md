@@ -8,7 +8,7 @@ This is a personal project. The money is simulated, and nothing here is financia
 
 1. Build and install the app: `./gradlew :app:installDebug`. You need Android Studio, or the Android SDK with platform 37.2.
 2. It starts with made-up prices, so you can look around straight away.
-3. For real prices, create a free [Alpaca](https://app.alpaca.markets/signup) account and generate API keys on its paper trading page. Paste them into Settings in the app.
+3. For real prices, create a free [Alpaca](https://app.alpaca.markets/signup) account and generate API keys on its paper trading page. Paste them into Settings in the app. It fetches a real price to confirm that they work.
 
 The keys stay in the app's private storage on your phone. They are never part of the code or of backups. The sample account and the real-price account are separate.
 
