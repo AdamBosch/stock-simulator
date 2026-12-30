@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +32,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -65,14 +67,18 @@ fun StockScreen(
 ) {
     var asset by remember { mutableStateOf(Asset(symbol, symbol)) }
     var range by rememberSaveable { mutableStateOf(ChartRange.DAY) }
-    var bars by remember { mutableStateOf<Result<List<Bar>>?>(null) }
+    // The last chart stays up while the next one loads, so nothing on the screen moves.
+    var chart by remember { mutableStateOf<LoadedChart?>(null) }
+    val loaded = remember { mutableMapOf<ChartRange, LoadedChart>() }
     var trading by rememberSaveable { mutableStateOf<OrderType?>(null) }
 
     LaunchedEffect(symbol) { loadQuotes(listOf(symbol)) }
     LaunchedEffect(symbol) { asset = loadAsset(symbol) }
     LaunchedEffect(symbol, range) {
-        bars = null
-        bars = loadChart(symbol, range)
+        loaded[range]?.let { chart = it }
+        val fresh = LoadedChart(range, loadChart(symbol, range))
+        if (fresh.bars.isSuccess) loaded[range] = fresh
+        if (fresh.bars.isSuccess || range !in loaded) chart = fresh
     }
     // Held symbols refresh with the portfolio. Others are refreshed from here, at the same pace.
     LaunchedEffect(state.updatedAt) {
@@ -88,10 +94,11 @@ fun StockScreen(
         Column {
             Text(asset.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(quote?.let { dollars(it.price) } ?: "Loading price", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-            quote?.previousClose?.let {
-                val change = quote.price - it
-                Text("${signedDollars(change)} (${signedPercent(change, it)}) from the last close", color = changeColor(change))
-            }
+            val change = quote?.let { rangeChange(it, chart) }
+            Text(
+                change?.let { "${signedDollars(it.amount)} (${signedPercent(it.amount, it.base)}) ${it.period}" } ?: "",
+                color = changeColor(change?.amount ?: BigDecimal.ZERO), minLines = 1,
+            )
             quote?.let {
                 Text(
                     "Last traded ${age(it.time, Instant.now())}",
@@ -100,7 +107,7 @@ fun StockScreen(
             }
         }
         Panel {
-            PriceChart(symbol, range, bars)
+            PriceChart(symbol, chart, isLoading = chart?.range != range)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChartRange.entries.forEach { r -> FilterChip(r == range, { range = r }, { Text(r.label) }) }
             }
@@ -156,29 +163,61 @@ private fun filledText(type: OrderType, symbol: String) = when (type) {
     OrderType.COVER -> "You closed your $symbol short."
 }
 
+private class LoadedChart(val range: ChartRange, val bars: Result<List<Bar>>)
+
+private class RangeChange(val amount: BigDecimal, val base: BigDecimal, val period: String)
+
+/** The price change over the period that the chart on screen covers. */
+private fun rangeChange(quote: Quote, chart: LoadedChart?): RangeChange? {
+    val range = chart?.range ?: ChartRange.DAY
+    if (range == ChartRange.DAY) {
+        return quote.previousClose?.let { RangeChange(quote.price - it, it, "from the last close") }
+    }
+    val first = chart?.bars?.getOrNull()?.firstOrNull() ?: return null
+    val today = Instant.now().atZone(MARKET_ZONE).toLocalDate()
+    val (start, period) = when (range) {
+        ChartRange.MONTH -> today.minusMonths(1) to "in the past month"
+        ChartRange.YEAR -> today.minusYears(1) to "in the past year"
+        else -> today.minusYears(5) to "in the past 5 years"
+    }
+    // A company that listed recently has a shorter history than the range asks for.
+    val firstDay = first.time.atZone(MARKET_ZONE).toLocalDate()
+    val isShort = firstDay > start.plusDays(14)
+    return RangeChange(quote.price - first.close, first.close, if (isShort) "since ${fullDay.format(firstDay)}" else period)
+}
+
+private val fullDay = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+
 @Composable
-private fun PriceChart(symbol: String, range: ChartRange, bars: Result<List<Bar>>?) {
-    val list = bars?.getOrNull()
-    if (list == null || list.size < 2) {
-        Box(Modifier.fillMaxWidth().height(180.dp), Alignment.Center) {
-            when {
-                bars == null -> CircularProgressIndicator()
-                bars.isFailure -> Text(bars.exceptionOrNull()?.message ?: "The chart could not be loaded.")
-                else -> Text("No price history for this period.")
+private fun PriceChart(symbol: String, chart: LoadedChart?, isLoading: Boolean) {
+    val list = chart?.bars?.getOrNull()
+    Box(contentAlignment = Alignment.Center) {
+        if (chart == null || list == null || list.size < 2) {
+            // An invisible chart holds the exact space that the real one needs.
+            LineChart(
+                listOf(Series("", Color.Transparent, listOf(BigDecimal.ONE, BigDecimal.TEN))), listOf("", ""), "",
+                Modifier.alpha(0f).clearAndSetSemantics {},
+            )
+            if (chart != null && !isLoading) {
+                Text(chart.bars.exceptionOrNull()?.message ?: "No price history for this period.")
             }
+        } else {
+            val format = remember(chart) {
+                DateTimeFormatter.ofPattern(
+                    when (chart.range) { ChartRange.DAY -> "h:mm a"; ChartRange.MONTH -> "MMM d"; else -> "MMM d, yyyy" }, Locale.US,
+                )
+            }
+            LineChart(
+                listOf(Series(symbol, LocalMarketColors.current.line, list.map { it.close })),
+                remember(chart) {
+                    list.map { format.format(it.time.atZone(MARKET_ZONE)) + if (chart.range == ChartRange.DAY) " ET" else "" }
+                },
+                "$symbol went from ${dollars(list.first().close)} to ${dollars(list.last().close)} in this period.",
+                Modifier.alpha(if (isLoading) 0.4f else 1f),
+            )
         }
-        return
+        if (isLoading) CircularProgressIndicator()
     }
-    val format = remember(range) {
-        DateTimeFormatter.ofPattern(
-            when (range) { ChartRange.DAY -> "h:mm a"; ChartRange.MONTH -> "MMM d"; else -> "MMM d, yyyy" }, Locale.US,
-        )
-    }
-    LineChart(
-        listOf(Series(symbol, LocalMarketColors.current.line, list.map { it.close })),
-        remember(list) { list.map { format.format(it.time.atZone(MARKET_ZONE)) + if (range == ChartRange.DAY) " ET" else "" } },
-        "$symbol went from ${dollars(list.first().close)} to ${dollars(list.last().close)} in this period.",
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
