@@ -1,0 +1,4 @@
+<resources>
+    <style name="Theme.StockSim" parent="android:Theme.Material.NoActionBar" />
+    <color name="icon_background">#0B3D2E</color>
+</resources>
