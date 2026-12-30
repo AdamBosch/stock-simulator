@@ -2,6 +2,7 @@ package com.adambosch.stocksim.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,11 +27,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.adambosch.stocksim.data.ThemeChoice
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
-    isSample: Boolean, padding: PaddingValues,
+    isSample: Boolean, theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit, padding: PaddingValues,
     connect: suspend (String, String) -> String?, onDisconnect: () -> Unit, onReset: () -> Unit,
 ) {
     var confirmReset by remember { mutableStateOf(false) }
@@ -41,6 +44,12 @@ fun SettingsScreen(
             Text("Real prices are on", fontWeight = FontWeight.SemiBold)
             Text("Prices come from Alpaca. The free plan uses trades from one exchange, so they can differ slightly from other apps.", Modifier.padding(vertical = 8.dp))
             OutlinedButton(onDisconnect) { Text("Remove keys") }
+        }
+        Panel {
+            Text("Theme", fontWeight = FontWeight.SemiBold)
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeChoice.entries.forEach { t -> FilterChip(t == theme, { onTheme(t) }, { Text(t.label) }) }
+            }
         }
         Panel {
             Text("Start over", fontWeight = FontWeight.SemiBold)

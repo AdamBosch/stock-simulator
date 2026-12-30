@@ -1,9 +1,12 @@
 package com.adambosch.stocksim
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +34,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.adambosch.stocksim.data.ThemeChoice
 import com.adambosch.stocksim.ui.ActivityScreen
 import com.adambosch.stocksim.ui.MarketScreen
 import com.adambosch.stocksim.ui.PortfolioScreen
@@ -44,8 +48,21 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { StockSimTheme { App() } }
+        val app = application as SimApp
+        setContent {
+            val choice by app.theme.collectAsStateWithLifecycle()
+            val isDark = when (choice) {
+                ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+                ThemeChoice.LIGHT -> false
+                ThemeChoice.DARK -> true
+            }
+            // The clock and battery icons must match the app, even when the phone uses the other theme.
+            LaunchedEffect(isDark) {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { isDark }
+                enableEdgeToEdge(bars, bars)
+            }
+            StockSimTheme(isDark) { App(choice, app::useTheme) }
+        }
     }
 }
 
@@ -60,7 +77,7 @@ private const val REFRESH_MILLIS = 15_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App(viewModel: SimViewModel = viewModel { SimViewModel(this[APPLICATION_KEY]!!) }) {
+fun App(theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit, viewModel: SimViewModel = viewModel { SimViewModel(this[APPLICATION_KEY]!!) }) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -114,7 +131,7 @@ fun App(viewModel: SimViewModel = viewModel { SimViewModel(this[APPLICATION_KEY]
             composable(Tab.MARKET.route) { MarketScreen(state, padding, viewModel::search, viewModel::loadQuotes, open) }
             composable(Tab.ACTIVITY.route) { ActivityScreen(state.account, padding) }
             composable(Tab.SETTINGS.route) {
-                SettingsScreen(viewModel.isSample, padding, viewModel::connect, viewModel::disconnect) { viewModel.reset() }
+                SettingsScreen(viewModel.isSample, theme, onTheme, padding, viewModel::connect, viewModel::disconnect) { viewModel.reset() }
             }
             composable("stock/{symbol}") {
                 StockScreen(

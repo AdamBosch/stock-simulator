@@ -1,6 +1,5 @@
 package com.adambosch.stocksim.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -43,8 +42,7 @@ private val dark = darkColorScheme(
 )
 
 @Composable
-fun StockSimTheme(content: @Composable () -> Unit) {
-    val isDark = isSystemInDarkTheme()
+fun StockSimTheme(isDark: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalMarketColors provides if (isDark) darkMarket else lightMarket) {
         MaterialTheme(colorScheme = if (isDark) dark else light, content = content)
     }

@@ -3,6 +3,7 @@ package com.adambosch.stocksim
 import android.app.Application
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -15,9 +16,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import com.adambosch.stocksim.data.AccountFile
 import com.adambosch.stocksim.data.SamplePriceSource
+import com.adambosch.stocksim.data.ThemeChoice
+import com.adambosch.stocksim.data.ThemeStore
 import com.adambosch.stocksim.engine.Account
 import com.adambosch.stocksim.engine.Amount
 import com.adambosch.stocksim.engine.MARKET_ZONE
@@ -27,6 +31,8 @@ import com.adambosch.stocksim.engine.TradeResult
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -109,6 +115,8 @@ class WalkthroughTest {
         tap("Settings")
         waitFor("Use real prices")
         picture("6-settings")
+        // The "You bought NVDA" message covers the bottom of the screen for a few seconds.
+        compose.waitUntilDoesNotExist(hasText("You bought NVDA."), 10_000)
         compose.onNodeWithText("Reset account").performScrollTo().performClick()
         tap("Reset")
         tap("Activity")
@@ -133,6 +141,33 @@ class WalkthroughTest {
         waitFor("Locked in shorts")
         waitFor("S&P 500")
         picture("9-dark")
+    }
+
+    @Test fun `picking dark keeps every screen with history dark and is remembered`() {
+        waitFor("Locked in shorts")
+        tap("Settings")
+        waitFor("Same as phone")
+        compose.onNodeWithText("Dark").performScrollTo().performClick()
+        compose.onNodeWithText("Dark").assertIsSelected()
+        picture("dark-settings")
+        tap("Market")
+        waitFor("%")
+        picture("dark-market")
+        tap("Activity")
+        waitFor("Shorted TSLA")
+        picture("dark-activity")
+        tap("Portfolio")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasAnyDescendant(hasText("TSLA")))
+        tap("TSLA")
+        compose.waitUntilAtLeastOneExists(hasContentDescription("TSLA went", substring = true), 10_000)
+        picture("dark-stock")
+        compose.onNodeWithText("Short").performScrollTo().performClick()
+        waitFor("Short TSLA")
+        compose.onNode(hasSetTextAction()).performTextInput("500")
+        waitFor("the short closes by itself")
+        picture("dark-short")
+        assertEquals(ThemeChoice.DARK, ThemeStore(compose.activity).load())
+        assertFalse(WindowCompat.getInsetsController(compose.activity.window, compose.activity.window.decorView).isAppearanceLightStatusBars)
     }
 
     private fun accountWithHistory(): Account = runBlocking {

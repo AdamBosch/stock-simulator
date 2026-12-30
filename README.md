@@ -12,6 +12,8 @@ This is a personal project. The money is simulated, and nothing here is financia
 
 The keys stay in the app's private storage on your phone. They are never part of the code or of backups. The sample account and the real-price account are separate.
 
+The app follows your phone's light or dark theme. You can pick one yourself in Settings.
+
 ## Trading rules
 
 - Orders fill at the latest price. When the market is closed, they wait and fill at the next opening price.

@@ -16,6 +16,8 @@ import com.adambosch.stocksim.data.AssetCache
 import com.adambosch.stocksim.data.KeyStore
 import com.adambosch.stocksim.data.SamplePriceSource
 import com.adambosch.stocksim.data.Simulator
+import com.adambosch.stocksim.data.ThemeChoice
+import com.adambosch.stocksim.data.ThemeStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -25,8 +27,17 @@ class SimApp : Application() {
     private val keyStore by lazy { KeyStore(this) }
     private val current by lazy { MutableStateFlow(simulatorFor(keyStore.load())) }
 
+    private val themeStore by lazy { ThemeStore(this) }
+    private val currentTheme by lazy { MutableStateFlow(themeStore.load()) }
+
+    val theme: StateFlow<ThemeChoice> get() = currentTheme
     val simulator: StateFlow<Simulator> get() = current
     val assets by lazy { AssetCache(File(filesDir, "assets.json")) }
+
+    fun useTheme(choice: ThemeChoice) {
+        themeStore.save(choice)
+        currentTheme.value = choice
+    }
 
     /** Saves the keys and switches prices. Sample and real prices each keep their own account. */
     fun useKeys(keys: AlpacaKeys?) {

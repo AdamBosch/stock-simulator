@@ -41,6 +41,15 @@ private fun File.replaceText(text: String) {
     Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
 }
 
+enum class ThemeChoice(val label: String) { SYSTEM("Same as phone"), LIGHT("Light"), DARK("Dark") }
+
+class ThemeStore(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun load() = ThemeChoice.entries.find { it.name == prefs.getString("theme", null) } ?: ThemeChoice.SYSTEM
+    fun save(choice: ThemeChoice) = prefs.edit { putString("theme", choice.name) }
+}
+
 /** Alpaca keys in private app storage. The backup rules keep this file off other devices. */
 class KeyStore(context: Context) {
     private val prefs = context.getSharedPreferences("alpaca_keys", Context.MODE_PRIVATE)
